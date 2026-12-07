@@ -1,6 +1,16 @@
 package com.hwmod.happywheels;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.webkit.ConsoleMessage;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.FrameLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -38,6 +48,46 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private String shim = "";
+    private final java.util.ArrayList<String> logLines = new java.util.ArrayList<>();
+    private int logCount = 0;
+    private FrameLayout root;
+    private TextView logView;
+    private ScrollView logScroll;
+
+    private void addLog(String line) {
+        synchronized (logLines) {
+            logLines.add(line);
+            if (logLines.size() > 60) logLines.remove(0);
+            logCount++;
+        }
+    }
+
+    private String logText() {
+        synchronized (logLines) {
+            StringBuilder sb = new StringBuilder();
+            for (String l : logLines) sb.append(l).append('\n');
+            return sb.toString();
+        }
+    }
+
+    private void saveLog() {
+        getSharedPreferences("hwlog", MODE_PRIVATE).edit().putString("last", logText()).commit();
+    }
+
+    private void showLog(String title) {
+        runOnUiThread(new Runnable() { public void run() {
+            logView.setText(title0(title) + logText());
+            logScroll.setVisibility(View.VISIBLE);
+        }});
+    }
+
+    private String title0(String t) {
+        ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        return t + "\nPhone free memory: " + (mi.availMem >> 20) + " MB of " + (mi.totalMem >> 20) + " MB, low=" + mi.lowMemory
+                + "\nMemory class: " + am.getMemoryClass() + " MB\n(Tap this box to close it)\n\n";
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,7 +101,28 @@ public class MainActivity extends Activity {
 
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        logView = new TextView(this);
+        logView.setTextColor(Color.WHITE);
+        logView.setTextSize(11);
+        logView.setPadding(24, 24, 24, 24);
+        logScroll = new ScrollView(this);
+        logScroll.setBackgroundColor(0xEE000000);
+        logScroll.addView(logView);
+        logScroll.setVisibility(View.GONE);
+        logScroll.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { logScroll.setVisibility(View.GONE); } });
+        logView.setOnClickListener(new View.OnClickListener() { public void onClick(View v) { logScroll.setVisibility(View.GONE); } });
+        root.addView(logScroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+
+        SharedPreferences sp = getSharedPreferences("hwlog", MODE_PRIVATE);
+        String prev = sp.getString("last", "");
+        if (prev != null && prev.length() > 0) {
+            logView.setText(title0("LOG FROM THE LAST RUN (the app closed or crashed):") + prev);
+            logScroll.setVisibility(View.VISIBLE);
+            sp.edit().remove("last").commit();
+        }
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -65,8 +136,25 @@ public class MainActivity extends Activity {
         cm.setAcceptThirdPartyCookies(web, true);
 
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage m) {
+                String lvl = m.messageLevel().name();
+                addLog(lvl + ": " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                if (!lvl.equals("LOG") && !lvl.equals("DEBUG") && !lvl.equals("TIP")) saveLog();
+                else if (logCount % 10 == 0) saveLog();
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail d) {
+                addLog("RENDER PROCESS GONE. crashed=" + d.didCrash() + " (false means Android killed it for memory)");
+                saveLog();
+                showLog("THE GAME'S WEB ENGINE DIED:");
+                return true;
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri u = request.getUrl();
@@ -96,9 +184,11 @@ public class MainActivity extends Activity {
                         new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
             }
             if (rel.contains("..")) throw new FileNotFoundException(rel);
+            if (rel.endsWith(".png") || rel.endsWith(".js")) { /* normal asset */ }
             InputStream in = getAssets().open("www/" + rel);
             return new WebResourceResponse(mime(rel), null, 200, "OK", headers, in);
         } catch (IOException e) {
+            addLog("404 asset missing: " + rel);
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers,
                     new ByteArrayInputStream("not found".getBytes(StandardCharsets.UTF_8)));
         }
