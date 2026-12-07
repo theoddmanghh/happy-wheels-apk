@@ -171,10 +171,15 @@ public class MainActivity extends Activity {
         });
 
         web.loadUrl(START_URL);
+        new android.os.Handler(getMainLooper()).postDelayed(new Runnable() { public void run() {
+            saveLog();
+            showLog("STILL LOADING AFTER 30 SECONDS (tap to close). Last things that happened:");
+        }}, 30000);
     }
 
     private WebResourceResponse serveAsset(String rel) {
         if (rel.isEmpty()) rel = "index.html";
+        addLog("GET " + rel);
         Map<String, String> headers = new HashMap<>();
         headers.put("Access-Control-Allow-Origin", "*");
         headers.put("Cache-Control", "no-cache");
