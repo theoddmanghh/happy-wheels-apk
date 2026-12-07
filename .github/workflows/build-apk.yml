@@ -34,3 +34,14 @@ jobs:
           git config user.name theoddmanghh && git config user.email theoddmanghh@users.noreply.github.com
           git add app-debug.apk && git commit -qm "Debug APK build"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apk-build
+      - name: Publish APK to the Releases section
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Happy-Wheels.apk
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 Happy-Wheels.apk --clobber
+          else
+            gh release create v1.0.0 Happy-Wheels.apk --title "Happy Wheels APK v1.0.0" --notes-file RELEASE_NOTES.md --target main
+          fi
