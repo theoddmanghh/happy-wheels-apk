@@ -1,0 +1,27 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.hwmod.happywheels'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.hwmod.happywheels'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    // game files are big; keep them uncompressed so they open fast
+    androidResources {
+        noCompress += ['js', 'json', 'txt', 'ogg', 'png', 'big', 'shapes']
+    }
+}
