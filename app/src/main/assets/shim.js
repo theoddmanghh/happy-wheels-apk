@@ -1,5 +1,9 @@
 /* Happy Wheels for Android: stand-in for the Electron "hwNative" bridge + on-screen controls. */
 (function () {
+  // Never let the game auto-reload on a failed asset load (it loops forever); the app shows the error instead.
+  window.resourceManagerPendingReload = true;
+  // Don't pre-upload every texture to the GPU at the end of loading (can blow a phone's memory).
+  (function () { var v; try { Object.defineProperty(window, 'HW_SETTINGS', { configurable: true, get: function () { return v; }, set: function (x) { v = x || {}; try { v.disableTextureUpload = true; } catch (e) {} } }); } catch (e) {} })();
   var P = function (v) { return Promise.resolve(v); }, noop = function () {};
   var store = {};
   try { store = JSON.parse(localStorage.getItem('hwa_downloads') || '{}'); } catch (e) {}

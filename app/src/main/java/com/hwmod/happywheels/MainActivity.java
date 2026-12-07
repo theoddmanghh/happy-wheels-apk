@@ -142,6 +142,7 @@ public class MainActivity extends Activity {
             public boolean onConsoleMessage(ConsoleMessage m) {
                 String lvl = m.messageLevel().name();
                 addLog(lvl + ": " + m.message() + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                if (m.message().startsWith("ASSET LOAD FAILED")) { saveLog(); showLog("A GAME FILE FAILED TO LOAD:"); }
                 if (!lvl.equals("LOG") && !lvl.equals("DEBUG") && !lvl.equals("TIP")) saveLog();
                 else if (logCount % 10 == 0) saveLog();
                 return true;
